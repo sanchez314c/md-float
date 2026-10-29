@@ -1,8 +1,24 @@
 {
   "name": "md-float",
-  "version": "1.4.0",
-  "description": "Floating markdown & text file viewer — read-only, tabbed, theme-aware",
+  "version": "1.4.2",
+  "description": "Floating markdown & text file viewer \u2014 read-only, tabbed, theme-aware",
   "main": "main.js",
+  "dependencies": {
+    "highlight.js": "^11.10.0",
+    "marked": "^14.0.0",
+    "marked-highlight": "^2.2.0"
+  },
+  "author": {
+    "name": "J. Michaels",
+    "email": "sanchez314c@github.com",
+    "url": "https://github.com/sanchez314c"
+  },
+  "homepage": "https://github.com/sanchez314c/md-float",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sanchez314c/md-float.git"
+  },
+  "license": "MIT",
   "scripts": {
     "start": "electron . --no-sandbox",
     "dev": "electron . --no-sandbox --dev",
@@ -56,25 +72,5 @@
     ],
     "publish": null,
     "generateUpdatesFilesForAllChannels": false
-  },
-  "dependencies": {
-    "highlight.js": "^11.10.0",
-    "marked": "^14.0.0",
-    "marked-highlight": "^2.2.0"
-  },
-  "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.1.8"
-  },
-  "author": {
-    "name": "J. Michaels",
-    "email": "sanchez314c@github.com",
-    "url": "https://github.com/sanchez314c"
-  },
-  "homepage": "https://github.com/sanchez314c/md-float",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/sanchez314c/md-float.git"
-  },
-  "license": "MIT"
+  }
 }

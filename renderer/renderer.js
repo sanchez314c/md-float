@@ -369,6 +369,7 @@ const btnOpen = document.getElementById('btn-open');
 const btnOpenEmpty = document.getElementById('btn-open-empty');
 const btnTheme = document.getElementById('btn-theme');
 const btnCopy = document.getElementById('btn-copy');
+const btnPrint = document.getElementById('btn-print');
 const btnRaw = document.getElementById('btn-raw');
 const dropOverlay = document.getElementById('drop-overlay');
 
@@ -440,6 +441,18 @@ btnRaw.addEventListener('click', () => {
   btnRaw.textContent = showRaw ? 'Render' : 'Raw';
   renderActive();
 });
+
+function printActive() {
+  if (activeIndex < 0) {
+    showToast('No file to print');
+    return;
+  }
+  // Chromium print dialog renders whatever is in #content; @media print
+  // rules in styles.css strip the title bar, tabs, toolbar, status bar.
+  window.print();
+}
+
+btnPrint.addEventListener('click', printActive);
 
 // ═══════════════════ TTS (Kokoro) ═══════════════════
 
@@ -1024,6 +1037,11 @@ document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && e.key === 'P') {
     e.preventDefault();
     btnTts.click();
+  }
+  // Ctrl+P = print (must exclude shift so Ctrl+Shift+P still routes to TTS)
+  if (e.ctrlKey && !e.shiftKey && e.key === 'p') {
+    e.preventDefault();
+    btnPrint.click();
   }
   // Ctrl+Tab / Ctrl+Shift+Tab = cycle tabs
   if (e.ctrlKey && e.key === 'Tab') {

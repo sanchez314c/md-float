@@ -1,5 +1,18 @@
 # MD Float — Changelog
 
+## [1.4.2] - 2026-04-22 @ Print Support
+
+### Added
+- Print button in toolbar between Copy and Raw. Fires Chromium print preview dialog via `window.print()`.
+- `Ctrl+P` keyboard shortcut bound to print (Ctrl+Shift+P still routes to TTS, explicit `!e.shiftKey` guard prevents collision).
+- `@media print` CSS block in `renderer/styles.css`: hides title bar, tabs, toolbar, status bar, drag handle, drop overlay, about modal, theme picker, toasts, empty state. Forces white background, black text, removes glass/shadows/transparency, preserves code block contrast, renders readable table borders, adds `@page { margin: 0.5in }`.
+
+### Files
+- `renderer/index.html` — new `#btn-print` button + `Ctrl+P` hint
+- `renderer/renderer.js` — `btnPrint` ref, `printActive()`, click handler, `Ctrl+P` keydown
+- `renderer/styles.css` — print media query block appended
+- `package.json` — version bump 1.4.1 → 1.4.2
+
 ## [1.4.1] - 2026-03-14 @ Neo-Noir Glass Monitor Restyle — Final Polish
 
 ### Design System
