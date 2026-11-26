@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, screen, dialog, shell } = require('electron');
 const path = require('path');
+const { filesFromArgv } = require('./cli-args');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
@@ -132,7 +133,7 @@ function unwatchFile(filePath) {
 
 // ═══════════════════ Window ═══════════════════
 
-function createWindow() {
+function createWindow(startFiles = filesFromArgv(process.argv)) {
   const display = screen.getPrimaryDisplay();
   const { width: screenWidth, height: screenHeight } = display.workAreaSize;
   const saved = loadWindowState();
@@ -191,13 +192,8 @@ function createWindow() {
     const theme = loadThemeConfig();
     mainWindow.webContents.send('theme-config', theme);
 
-    // Open files passed via CLI args
-    const filePaths = process.argv.slice(process.argv.findIndex(a => a === '.' || a.endsWith('main.js')) + 1)
-      .filter(a => !a.startsWith('-'));
-    filePaths.forEach(fp => {
-      const resolved = path.resolve(fp);
-      openFileAndSend(resolved);
-    });
+    // Open files passed via CLI args (or by a launch that arrived while no window existed)
+    startFiles.forEach(openFileAndSend);
   });
 }
 
@@ -514,9 +510,26 @@ if (process.platform === 'linux') {
 
 // ═══════════════════ App Lifecycle ═══════════════════
 
-app.whenReady().then(() => {
-  createWindow();
-});
+// One window: opening another file (e.g. double-click in the file manager) adds a tab
+// to the running window instead of starting a second app.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv, cwd) => {
+    // App alive but its window is gone: a launch must still open a window, never do nothing.
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createWindow(filesFromArgv(argv, cwd));
+      return;
+    }
+    filesFromArgv(argv, cwd).forEach(openFileAndSend);
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+  app.whenReady().then(() => {
+    createWindow();
+  });
+}
 
 app.on('window-all-closed', () => {
   app.quit();

@@ -23,7 +23,8 @@
     "start": "electron . --no-sandbox",
     "dev": "electron . --no-sandbox --dev",
     "build": "electron-builder --linux deb",
-    "build-dir": "electron-builder --linux dir"
+    "build-dir": "electron-builder --linux dir",
+    "test": "node --test tests/"
   },
   "build": {
     "appId": "com.mastercontrol.md-float",
@@ -59,6 +60,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "cli-args.js",
       "renderer/**/*",
       "hooks/**/*",
       "node_modules/**/*",

@@ -176,7 +176,7 @@ html, body {
 }
 
 body {
-  padding: 20px;
+  padding: 0; /* no transparent margin: the window edge is the panel edge (resize grab). Hyprland rounds + shadows it, see ~/.config/hypr/hyprland.lua */
 
   height: 100vh;
   box-sizing: border-box;
@@ -205,18 +205,7 @@ body {
 
 /* Rounded window shadow — pseudo-element mirrors .app-container shape exactly.
    box-shadow on a border-radius element always produces a correctly rounded shadow. */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 20px; /* matches body padding */
-  border-radius: 36px; /* larger than app radius to keep corners round as shadow diffuses outward */
-  box-shadow:
-    0 4px 8px  rgba(0,0,0,0.4),
-    0 8px 20px rgba(0,0,0,0.45),
-    0 14px 36px rgba(0,0,0,0.35);
-  pointer-events: none;
-  z-index: -1;
-}
+/* Shadow is drawn by the compositor outside the window (keeps the resize grab on the panel edge). */
 
 /* All interactive elements opt out of drag */
 button, input, select, a, label {
