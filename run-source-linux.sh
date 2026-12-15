@@ -25,6 +25,23 @@ CACHE_DIR="$HOME/.md-float"
 mkdir -p "$CACHE_DIR"
 bash hooks/detect-colors.sh 2>/dev/null || true
 
+# ── Hyprland session env recovery ──
+# Launched from a shell outside the desktop session (agent, cron, ssh)? There is no
+# HYPRLAND_INSTANCE_SIGNATURE, so chrome detection returns 'app' and the window shows a
+# 40px transparent margin plus a pushed-out shadow. Export the running session's env so
+# the app gets compositor chrome (reference: meta-mover run-source-linux.sh, 82cd23d).
+runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$runtime_dir/hypr" ]; then
+  sig="$(ls -t "$runtime_dir/hypr" 2>/dev/null | head -n1 || true)"
+  if [ -n "$sig" ]; then
+    export HYPRLAND_INSTANCE_SIGNATURE="$sig"
+    export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
+    export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
+    export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
+    export DISPLAY="${DISPLAY:-:0}"
+  fi
+fi
+
 # ── Launch Electron from source ──
 echo "[md-float] Launching from source on Linux..."
 exec ./node_modules/.bin/electron . --no-sandbox "$@"

@@ -1,5 +1,34 @@
 # MD Float — Changelog
 
+## [Unreleased] - 2026-12-14 @ Window-Fix Compliance (Electron 45, window chrome, zoom, DnD)
+
+### Fixed
+- Electron 33 → 45.7.0 (devDependencies; Chromium 156 fixes content shrinking to ~75% on monitors scaled below 1.0). `dist/` was missing after install (node 26 skips the postinstall): recovered with `node node_modules/electron/install.js`.
+- Window chrome detection (`window-chrome.js`, new): 'compositor' on Hyprland, 'app' everywhere else. Computed in the main process (real env) and passed to the preload via `additionalArguments --window-chrome=`. App chrome = 40px transparent margin with an app-drawn `body::before` shadow; compositor chrome = the window IS the panel (`html.compositor-chrome`, no margin/shadow).
+- Compositor mode runs native Wayland (`ozone-platform=wayland`) so the title bar drags the window; app-chrome Linux runs XWayland (`ozone-platform=x11`) because native Wayland cannot move a window. `disable-gpu-compositing` is skipped in compositor mode (window-never-appears trap); `disable-dev-shm-usage` added on Linux.
+- Default window size: portrait 8.5x11 — 850x1100 (Jay override of the rollout's 1600x900). minWidth/minHeight stay 400/500; saved-bounds restore still wins.
+- App-drawn resize on app chrome: `resizable: false` + 8 grab strips on the visible panel edge (cursors per edge, requestAnimationFrame-throttled) via new `window-get-bounds` / `window-set-bounds` IPC; bounds validated + clamped to the app min. Compositor and macOS keep native resize.
+- Min/max on Hyprland route through the desktop (`hyprland-window-controls.js`, new): `omarchy-hyprland-window-minimize` (special-workspace fallback) and the `hl.dsp.window.fullscreen` toggle (classic-dispatcher fallback), matched to this window by pid. Electron calls remain the fallback; close stays Electron.
+- Keyboard zoom moved to the main process: `before-input-event` attached to every webContents via `web-contents-created` (`zoom-shortcuts.js`, new), key-code based (Minus/Equal/Digit0 + Numpad*, key value fallback), step 0.5 clamped [-3, +4], Ctrl+0 resets. Renderer-side zoom keydown handlers removed (applied-twice risk).
+- Drag-and-drop was dead since Electron 32 (`File.path` removed): the preload now exposes `webUtils.getPathForFile`, `isDirectory` and `openPaths`; drops resolve real paths synchronously before the first await and load through the same main-process path as the Open button; dropped folders toast instead of silently doing nothing.
+- `run-source-linux.sh` recovers the Hyprland session env (HYPRLAND_INSTANCE_SIGNATURE, XDG_CURRENT_DESKTOP, WAYLAND_DISPLAY, DISPLAY) when launched from a shell outside the desktop session.
+
+### Files
+- `window-chrome.js`, `zoom-shortcuts.js`, `hyprland-window-controls.js` — new
+- `main.js`, `preload.js`, `renderer/renderer.js`, `renderer/styles.css`, `run-source-linux.sh`, `package.json`, `package-lock.json` — updated
+
+## [Unreleased] - 2026-12-10 @ Minimize on Window Managers Without a Minimized State
+
+### Fixed
+- Minimize button did nothing on Wayland compositors that have no minimized state and ignore `xdg_toplevel.set_minimized` (Hyprland). Chromium reports the window minimized whether or not the compositor obeyed, so the app could not tell. It now goes by the window manager's reaction: a window still focused after the request is hidden instead, and launching the app again brings it back with its tabs. Desktops with a real minimize (X11, GNOME, KDE) keep native minimize unchanged.
+
+### Files
+- `window-minimize.js` — new: minimize, with hide as the fallback for a window manager that ignores it
+- `main.js` — `minimize-window` IPC handler goes through it
+- `package.json` — ships `window-minimize.js` in the build
+- `tests/window-minimize.test.js` — new
+- `docs/API.md` — minimize behaviour noted
+
 ## [1.4.2] - 2026-04-22 @ Print Support
 
 ### Added

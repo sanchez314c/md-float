@@ -1,7 +1,13 @@
-const { contextBridge, ipcRenderer, webFrame } = require('electron');
+const { contextBridge, ipcRenderer, webUtils, webFrame } = require('electron');
 const { marked } = require('marked');
 const { markedHighlight } = require('marked-highlight');
 const hljs = require('highlight.js');
+
+// Window chrome mode, computed in the MAIN process (real env) and passed through
+// webPreferences.additionalArguments. Never read process.env here: a bundled preload has it
+// replaced at build time and would silently report the wrong chrome.
+const WINDOW_CHROME =
+  (process.argv.find((arg) => arg.startsWith('--window-chrome=')) || '').split('=')[1] || 'app';
 
 // Configure marked with syntax highlighting
 marked.use(markedHighlight({
@@ -68,6 +74,19 @@ contextBridge.exposeInMainWorld('mdFloat', {
   minimizeWindow: () => ipcRenderer.send('minimize-window'),
   maximizeWindow: () => ipcRenderer.send('maximize-window'),
   closeWindow: () => ipcRenderer.send('close-window'),
+
+  // Window chrome + app-drawn resize (see window-chrome.js)
+  windowChrome: WINDOW_CHROME,
+  platform: process.platform,
+  windowGetBounds: () => ipcRenderer.invoke('window-get-bounds'),
+  windowSetBounds: (bounds) => ipcRenderer.invoke('window-set-bounds', bounds),
+
+  // Drag-and-drop: the main world cannot see real drop paths; File.path was removed in
+  // Electron 32 and is undefined — webUtils.getPathForFile is the only way.
+  getPathForFile: (file) => webUtils.getPathForFile(file),
+  isDirectory: (p) => ipcRenderer.invoke('is-directory', p),
+  // Same open path the picker button uses (main routes each path through openFileAndSend).
+  openPaths: (paths) => ipcRenderer.invoke('open-paths', paths),
 
   // External links
   openExternal: (url) => ipcRenderer.invoke('open-external', url),

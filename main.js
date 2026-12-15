@@ -1,10 +1,22 @@
-const { app, BrowserWindow, ipcMain, screen, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const { filesFromArgv } = require('./cli-args');
+const { createWindowMinimizer } = require('./window-minimize');
+const {
+  detectWindowChrome,
+  usesAppDrawnResize,
+  sanitizeBounds
+} = require('./window-chrome');
+const { attachZoomShortcuts } = require('./zoom-shortcuts');
+const { execFilePort, HyprlandWindowControls } = require('./hyprland-window-controls');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
 const { execSync } = require('child_process');
+
+// Who draws the window edge: 'compositor' on Hyprland, else 'app'.
+// Computed here in main where process.env is real and passed to preload via additionalArguments.
+const WINDOW_CHROME = detectWindowChrome(process.platform, process.env);
 
 const CONFIG_DIR = path.join(process.env.HOME, '.md-float');
 const STATE_FILE = path.join(CONFIG_DIR, 'window-state.json');
@@ -134,15 +146,14 @@ function unwatchFile(filePath) {
 // ═══════════════════ Window ═══════════════════
 
 function createWindow(startFiles = filesFromArgv(process.argv)) {
-  const display = screen.getPrimaryDisplay();
-  const { width: screenWidth, height: screenHeight } = display.workAreaSize;
   const saved = loadWindowState();
 
+  // Default size: PORTRAIT 8.5x11 aspect (Jay, 2026-12-14 — overrides the checklist's
+  // 1600x900 rollout default for this reader). Saved-bounds restore still wins; with no
+  // saved bounds the compositor places the window.
   const defaults = {
-    width: 620,
-    height: screenHeight - 40,
-    x: screenWidth - 640,
-    y: 20
+    width: 1140,
+    height: 1450
   };
   const bounds = saved || defaults;
 
@@ -164,14 +175,19 @@ function createWindow(startFiles = filesFromArgv(process.argv)) {
     backgroundColor: '#00000000',
     hasShadow: false,
     alwaysOnTop: saved?.alwaysOnTop || false,
-    resizable: true,
+    // Compositor (Hyprland) and macOS resize natively; app chrome turns the system resize
+    // border off so the renderer's grab strips on the visible panel edge do the resizing.
+    resizable: !usesAppDrawnResize(process.platform, WINDOW_CHROME),
     skipTaskbar: false,
     title: 'MD Float',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false  // Required: preload.js uses CommonJS require() for marked/hljs
+      sandbox: false,  // Required: preload.js uses CommonJS require() for marked/hljs
+      // Chrome mode computed in the main process (real env), read from process.argv in the
+      // preload — never from process.env there.
+      additionalArguments: [`--window-chrome=${WINDOW_CHROME}`]
     }
   });
 
@@ -244,6 +260,17 @@ function isValidFilePath(filePath) {
 
 // ═══════════════════ IPC Handlers ═══════════════════
 
+// Asks the window manager to minimize, and hides instead where it has no minimized state.
+const minimizeWindow = createWindowMinimizer();
+
+// On Hyprland, Electron's minimize()/maximize() are no-ops: min/max go through the desktop's
+// own commands, addressed to this window by main-process pid. Electron calls stay as the
+// fallback everywhere else (and when the desktop round-trip fails).
+const hyprlandControls =
+  WINDOW_CHROME === 'compositor'
+    ? new HyprlandWindowControls(execFilePort, process.pid)
+    : null;
+
 ipcMain.handle('open-file-dialog', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile', 'multiSelections'],
@@ -260,6 +287,30 @@ ipcMain.handle('open-file-dialog', async () => {
     return result.filePaths;
   }
   return [];
+});
+
+ipcMain.handle('open-paths', (_event, paths) => {
+  if (!Array.isArray(paths)) return [];
+  const opened = [];
+  for (const p of paths) {
+    if (isValidFilePath(p)) {
+      openFileAndSend(p);
+      opened.push(p);
+    }
+  }
+  return opened;
+});
+
+// Drag-and-drop: the preload resolves real paths with webUtils.getPathForFile and tells the
+// main process whether a dropped path is a folder (folders are not readable as files here —
+// the renderer toasts instead of silently ignoring).
+ipcMain.handle('is-directory', (_event, value) => {
+  if (typeof value !== 'string' || !path.isAbsolute(value)) return false;
+  try {
+    return fs.statSync(value).isDirectory();
+  } catch {
+    return false;
+  }
 });
 
 ipcMain.handle('read-file', (event, filePath) => {
@@ -297,18 +348,33 @@ ipcMain.on('toggle-pin', () => {
   }
 });
 
-ipcMain.on('minimize-window', () => {
-  if (mainWindow) mainWindow.minimize();
+ipcMain.on('minimize-window', async () => {
+  if (hyprlandControls && (await hyprlandControls.minimize().catch(() => false))) return;
+  minimizeWindow(mainWindow);
 });
 
-ipcMain.on('maximize-window', () => {
-  if (mainWindow) {
+ipcMain.on('maximize-window', async () => {
+  if (hyprlandControls && (await hyprlandControls.toggleMaximize().catch(() => false))) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMaximized()) {
       mainWindow.unmaximize();
     } else {
       mainWindow.maximize();
     }
   }
+});
+
+// App-drawn resize (app chrome): the renderer's grab strips move/size the window via IPC.
+// NOTE the signature: raw ipcMain.handle passes the event first — bounds are the SECOND arg.
+ipcMain.handle('window-get-bounds', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  return mainWindow.getBounds();
+});
+
+ipcMain.handle('window-set-bounds', (_event, value) => {
+  // Matches minWidth/minHeight on the BrowserWindow.
+  const bounds = sanitizeBounds(value, { width: 400, height: 500 });
+  if (bounds && mainWindow && !mainWindow.isDestroyed()) mainWindow.setBounds(bounds);
 });
 
 ipcMain.on('close-window', () => {
@@ -502,13 +568,41 @@ ipcMain.on('tts-stop', () => {
 
 // ═══════════════════ Platform Flags ═══════════════════
 
+if (WINDOW_CHROME === 'compositor') {
+  // Hyprland: run native Wayland so the title-bar drag (xdg move) works. Electron only
+  // auto-picks Wayland when XDG_SESSION_TYPE=wayland, which a shell started outside the
+  // desktop session lacks; under XWayland the title bar cannot drag the window.
+  app.commandLine.appendSwitch('ozone-platform', 'wayland');
+} else if (process.platform === 'linux') {
+  // Native Wayland cannot move a window, so left/top app-drawn resize would fail.
+  // Desktops that need app-drawn resize (GNOME, KDE...) run through XWayland instead.
+  app.commandLine.appendSwitch('ozone-platform', 'x11');
+}
+
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('no-sandbox');
   app.commandLine.appendSwitch('enable-transparent-visuals');
-  app.commandLine.appendSwitch('disable-gpu-compositing');
+  // Renderer dies at startup where /dev/shm is restricted.
+  app.commandLine.appendSwitch('disable-dev-shm-usage');
+  // GPU-compositing deadlock trap: this switch is SKIPPED when the chrome is 'compositor' —
+  // combined with a hidden-until-ready-to-show window it never composites a first frame on
+  // native Wayland and the window never appears. Keep it on app-chrome desktops.
+  if (WINDOW_CHROME === 'app') {
+    app.commandLine.appendSwitch('disable-gpu-compositing');
+  }
 }
 
 // ═══════════════════ App Lifecycle ═══════════════════
+
+// Keyboard zoom (Ctrl+= / Ctrl+- / Ctrl+0) on EVERY webContents — main window, BrowserViews
+// and webviews alike — because embedded surfaces route keys to the focused view and a
+// main-window-only handler never fires. Key-code based, so Linux layouts that report
+// Ctrl+- differently still zoom out.
+app.on('web-contents-created', (_event, contents) => {
+  if (['window', 'browserView', 'webview'].includes(contents.getType())) {
+    attachZoomShortcuts(contents, process.platform);
+  }
+});
 
 // One window: opening another file (e.g. double-click in the file manager) adds a tab
 // to the running window instead of starting a second app.

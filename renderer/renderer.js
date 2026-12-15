@@ -954,39 +954,36 @@ document.addEventListener('dragover', (e) => {
   e.dataTransfer.dropEffect = 'copy';
 });
 
-document.addEventListener('drop', (e) => {
+document.addEventListener('drop', async (e) => {
   e.preventDefault();
   dragCounter = 0;
   dropOverlay.classList.add('hidden');
 
-  const files = Array.from(e.dataTransfer.files);
-  files.forEach(file => {
-    if (file.path) {
-      // File already open? Switch to its tab
-      const existingIdx = openFiles.findIndex(f => f.filePath === file.path);
-      if (existingIdx >= 0) {
-        activeIndex = existingIdx;
-        renderTabs();
-        renderActive();
-        return;
-      }
-      // Read via main process (secure)
-      window.mdFloat.readFile(file.path).then(result => {
-        if (result.error) {
-          showToast('Error: ' + result.error);
-          return;
-        }
-        addFile({
-          filePath: file.path,
-          filename: file.name,
-          directory: file.path.replace('/' + file.name, ''),
-          content: result.content,
-          size: file.size,
-          modified: new Date(file.lastModified).toISOString()
-        });
-      });
+  // Resolve REAL paths SYNCHRONOUSLY, before the first await: dataTransfer is emptied once
+  // the handler awaits, and File.path no longer exists on Electron 32+ (undefined → drops
+  // silently did nothing). webUtils.getPathForFile comes through the preload.
+  const paths = Array.from(e.dataTransfer ? e.dataTransfer.files : [])
+    .map((file) => window.mdFloat.getPathForFile(file))
+    .filter(Boolean);
+
+  for (const p of paths) {
+    // File already open? Switch to its tab
+    const existingIdx = openFiles.findIndex((f) => f.filePath === p);
+    if (existingIdx >= 0) {
+      activeIndex = existingIdx;
+      renderTabs();
+      renderActive();
+      continue;
     }
-  });
+    // Dropped a folder where files are expected: say so, don't silently ignore it
+    if (await window.mdFloat.isDirectory(p)) {
+      showToast('Folders are not supported — drop files instead');
+      continue;
+    }
+    // Same open path the picker button uses: main reads + watches, sends file-opened,
+    // and onFileOpened → addFile does the tab bookkeeping.
+    await window.mdFloat.openPaths([p]);
+  }
 });
 
 // ═══════════════════ Keyboard Shortcuts ═══════════════════
@@ -1012,27 +1009,9 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (activeIndex >= 0) removeFile(activeIndex);
   }
-  // Ctrl+= / Ctrl++ = zoom in
-  if (e.ctrlKey && (e.key === '=' || e.key === '+')) {
-    e.preventDefault();
-    const level = window.mdFloat.zoomIn();
-    localStorage.setItem('zoom-level', String(level));
-    showToast('Zoom: ' + Math.round((level + 1) * 100) + '%');
-  }
-  // Ctrl+- = zoom out
-  if (e.ctrlKey && e.key === '-') {
-    e.preventDefault();
-    const level = window.mdFloat.zoomOut();
-    localStorage.setItem('zoom-level', String(level));
-    showToast('Zoom: ' + Math.round((level + 1) * 100) + '%');
-  }
-  // Ctrl+0 = reset zoom
-  if (e.ctrlKey && e.key === '0') {
-    e.preventDefault();
-    window.mdFloat.zoomReset();
-    localStorage.setItem('zoom-level', '0');
-    showToast('Zoom: Reset');
-  }
+  // Zoom (Ctrl+= / Ctrl+- / Ctrl+0) is handled in the MAIN process via
+  // before-input-event on every webContents (zoom-shortcuts.js) — key-code based so it
+  // works on every Linux layout, and applied exactly once. Renderer-side handlers removed.
   // Ctrl+Shift+P = play/stop TTS
   if (e.ctrlKey && e.shiftKey && e.key === 'P') {
     e.preventDefault();
@@ -1341,7 +1320,145 @@ function escapeAttr(text) {
   return String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// ═══════════════════ Window Chrome & App-Drawn Resize ═══════════════════
+// 'compositor' (Hyprland): the window IS the panel — compositor rounds it and draws the
+// shadow, native resize. 'app' (GNOME/KDE/Windows/X11 Linux): 40px transparent margin with
+// the app-drawn shadow (styles.css), and grab strips on the visible panel edge instead of
+// the system border (reference: meta-mover src/renderer/components/ResizeHandles.tsx).
+
+const PANEL_INSET = 40;          // must match the body padding (shadow margin) in styles.css
+const RESIZE_EDGE_WIDTH = 8;
+const RESIZE_CORNER = 18;
+const RESIZE_EDGES = ['top', 'right', 'bottom', 'left', 'top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const RESIZE_MIN_SIZE = { width: 400, height: 500 };  // matches minWidth/minHeight + main's clamp
+
+const RESIZE_CURSORS = {
+  top: 'ns-resize',
+  bottom: 'ns-resize',
+  left: 'ew-resize',
+  right: 'ew-resize',
+  'top-left': 'nwse-resize',
+  'bottom-right': 'nwse-resize',
+  'top-right': 'nesw-resize',
+  'bottom-left': 'nesw-resize'
+};
+
+function placementFor(edge) {
+  const near = PANEL_INSET - RESIZE_EDGE_WIDTH / 2;
+  const cornerNear = PANEL_INSET - RESIZE_CORNER / 2;
+  switch (edge) {
+    case 'top': return { top: near, left: PANEL_INSET + RESIZE_CORNER / 2, right: PANEL_INSET + RESIZE_CORNER / 2, height: RESIZE_EDGE_WIDTH };
+    case 'bottom': return { bottom: near, left: PANEL_INSET + RESIZE_CORNER / 2, right: PANEL_INSET + RESIZE_CORNER / 2, height: RESIZE_EDGE_WIDTH };
+    case 'left': return { left: near, top: PANEL_INSET + RESIZE_CORNER / 2, bottom: PANEL_INSET + RESIZE_CORNER / 2, width: RESIZE_EDGE_WIDTH };
+    case 'right': return { right: near, top: PANEL_INSET + RESIZE_CORNER / 2, bottom: PANEL_INSET + RESIZE_CORNER / 2, width: RESIZE_EDGE_WIDTH };
+    case 'top-left': return { top: cornerNear, left: cornerNear, width: RESIZE_CORNER, height: RESIZE_CORNER };
+    case 'top-right': return { top: cornerNear, right: cornerNear, width: RESIZE_CORNER, height: RESIZE_CORNER };
+    case 'bottom-left': return { bottom: cornerNear, left: cornerNear, width: RESIZE_CORNER, height: RESIZE_CORNER };
+    case 'bottom-right': return { bottom: cornerNear, right: cornerNear, width: RESIZE_CORNER, height: RESIZE_CORNER };
+  }
+  return {};
+}
+
+/** New bounds after dragging `edge` by (dx, dy) screen pixels from `start`. */
+function resizedBounds(start, edge, dx, dy, min) {
+  let { x, y, width, height } = start;
+  if (edge.includes('right')) width = Math.max(min.width, start.width + dx);
+  if (edge.includes('bottom')) height = Math.max(min.height, start.height + dy);
+  if (edge.includes('left')) {
+    width = Math.max(min.width, start.width - dx);
+    x = start.x + start.width - width;
+  }
+  if (edge.includes('top')) {
+    height = Math.max(min.height, start.height - dy);
+    y = start.y + start.height - height;
+  }
+  return { x, y, width, height };
+}
+
+function usesAppDrawnResize(platform, chrome) {
+  return chrome === 'app' && (platform === 'linux' || platform === 'win32');
+}
+
+function attachResizeStrip(edge) {
+  const strip = document.createElement('div');
+  strip.className = 'resize-strip';
+  strip.dataset.resizeEdge = edge;
+  Object.assign(strip.style, placementFor(edge));
+  strip.style.cursor = RESIZE_CURSORS[edge];
+
+  let drag = null;
+
+  strip.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    strip.setPointerCapture(event.pointerId);
+    const state = {
+      edge,
+      startX: event.screenX,
+      startY: event.screenY,
+      start: null,   // fetched via IPC — a stale bounds read would jump the window
+      frame: null,
+      lastX: event.screenX,
+      lastY: event.screenY
+    };
+    drag = state;
+    window.mdFloat.windowGetBounds().then((bounds) => {
+      if (drag === state) state.start = bounds;
+    });
+  });
+
+  // Drag throttled with requestAnimationFrame: at most one setBounds IPC per frame.
+  strip.addEventListener('pointermove', (event) => {
+    const state = drag;
+    if (!state) return;
+    state.lastX = event.screenX;
+    state.lastY = event.screenY;
+    if (state.frame !== null || !state.start) return;
+    state.frame = requestAnimationFrame(() => {
+      state.frame = null;
+      if (!state.start) return;
+      const next = resizedBounds(
+        state.start,
+        state.edge,
+        state.lastX - state.startX,
+        state.lastY - state.startY,
+        RESIZE_MIN_SIZE
+      );
+      window.mdFloat.windowSetBounds(next);
+    });
+  });
+
+  const endDrag = (event) => {
+    if (drag && drag.frame != null) cancelAnimationFrame(drag.frame);
+    drag = null;
+    if (strip.hasPointerCapture(event.pointerId)) strip.releasePointerCapture(event.pointerId);
+  };
+  strip.addEventListener('pointerup', endDrag);
+  strip.addEventListener('pointercancel', endDrag);
+
+  document.body.appendChild(strip);
+}
+
+function setupWindowChrome() {
+  const api = window.mdFloat;
+  if (!api) return;
+  if (api.windowChrome === 'compositor') {
+    document.documentElement.classList.add('compositor-chrome');
+    return;
+  }
+  // App chrome: strips only where the app also does its own resize (Linux non-Hyprland,
+  // Windows). macOS keeps its native resize.
+  if (usesAppDrawnResize(api.platform, api.windowChrome)) {
+    RESIZE_EDGES.forEach(attachResizeStrip);
+  }
+}
+
 // ═══════════════════ Init ═══════════════════
+
+// Window chrome: 'compositor' (Hyprland) = the window IS the panel — html gets
+// compositor-chrome and styles.css drops the 40px margin + app shadow. 'app' = 40px
+// transparent margin with the app-drawn shadow, plus grab strips on the visible edge.
+setupWindowChrome();
 
 const savedZoom = parseFloat(localStorage.getItem('zoom-level'));
 if (!isNaN(savedZoom) && savedZoom !== 0) {

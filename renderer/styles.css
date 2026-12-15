@@ -176,7 +176,11 @@ html, body {
 }
 
 body {
-  padding: 0; /* no transparent margin: the window edge is the panel edge (resize grab). Hyprland rounds + shadows it, see ~/.config/hypr/hyprland.lua */
+  /* App chrome: 40px transparent margin that holds the app-drawn shadow extent; resize
+     strips sit on the visible panel edge (renderer.js). Compositor chrome (Hyprland)
+     drops the margin below — the window edge IS the panel edge, and Hyprland rounds and
+     shadows it (compositor-chrome window rules in ~/.config/hypr/hyprland.lua). */
+  padding: 40px;
 
   height: 100vh;
   box-sizing: border-box;
@@ -188,6 +192,41 @@ body {
   user-select: none;
   /* Entire body is draggable — containers opt out */
   -webkit-app-region: drag;
+}
+
+/* App-drawn soft shadow, layered and fading inside the transparent margin. The
+   pseudo-element mirrors .app-container's shape exactly; pointer-events none and
+   z-index -1 keep it strictly visual. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 40px;
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.28),
+    0 6px 14px rgba(0, 0, 0, 0.22),
+    0 14px 30px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Compositor chrome (Hyprland): the window IS the panel — no transparent margin, no
+   app-drawn shadow. html gets compositor-chrome from the preload-provided chrome mode. */
+html.compositor-chrome body {
+  padding: 0;
+}
+html.compositor-chrome body::before {
+  content: none;
+}
+
+/* App-drawn resize grab strips (renderer.js creates them in app chrome only). */
+.resize-strip {
+  position: fixed;
+  z-index: 2147483647;
+  -webkit-app-region: no-drag;
+}
+html.compositor-chrome .resize-strip {
+  display: none;
 }
 
 /* Scrollbar — invisible at rest, visible on hover */
@@ -202,10 +241,6 @@ body {
 
 /* Selection */
 ::selection { background: var(--accent-teal-dim); color: var(--text-heading); }
-
-/* Rounded window shadow — pseudo-element mirrors .app-container shape exactly.
-   box-shadow on a border-radius element always produces a correctly rounded shadow. */
-/* Shadow is drawn by the compositor outside the window (keeps the resize grab on the panel edge). */
 
 /* All interactive elements opt out of drag */
 button, input, select, a, label {
@@ -1292,6 +1327,10 @@ pre.text-view {
   #theme-picker,
   .toast,
   #empty-state { display: none !important; }
+
+  /* No window margin, app shadow, or grab strips on paper */
+  body::before { content: none !important; }
+  .resize-strip { display: none !important; }
 
   /* Strip dark theme, glass, shadows, transparency — white paper, black ink */
   html, body, .app-container, .app-body, #content,

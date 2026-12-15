@@ -1,7 +1,7 @@
 {
   "name": "md-float",
   "version": "1.4.2",
-  "description": "Floating markdown & text file viewer \u2014 read-only, tabbed, theme-aware",
+  "description": "Floating markdown & text file viewer — read-only, tabbed, theme-aware",
   "main": "main.js",
   "dependencies": {
     "highlight.js": "^11.10.0",
@@ -61,6 +61,10 @@
       "main.js",
       "preload.js",
       "cli-args.js",
+      "window-minimize.js",
+      "window-chrome.js",
+      "zoom-shortcuts.js",
+      "hyprland-window-controls.js",
       "renderer/**/*",
       "hooks/**/*",
       "node_modules/**/*",
@@ -74,5 +78,8 @@
     ],
     "publish": null,
     "generateUpdatesFilesForAllChannels": false
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
   }
 }
