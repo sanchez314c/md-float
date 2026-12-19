@@ -24,7 +24,7 @@ Full forensic audit completed across main.js, preload.js, renderer/renderer.js, 
 
 ```js
 // BEFORE (vulnerable)
-const ZAI_API_KEY = process.env.ZAI_API_KEY || '4f29da0e9c9e4f4b963b40c543efe969.vJNAvtR7pDXtKN5p';
+const ZAI_API_KEY = process.env.ZAI_API_KEY || 'REMOVED';
 
 // AFTER (fixed)
 const ZAI_API_KEY = process.env.ZAI_API_KEY || '';
