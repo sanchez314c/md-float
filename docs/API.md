@@ -37,7 +37,7 @@ The preload script exposes these methods to the renderer process:
 |--------|---------|-------------|
 | `onPinState(cb)` | via callback: `boolean` | Always-on-top state changed |
 | `togglePin()` | `void` | Toggle always-on-top |
-| `minimizeWindow()` | `void` | Minimize window |
+| `minimizeWindow()` | `void` | Minimize window; hidden instead where the window manager has no minimized state |
 | `closeWindow()` | `void` | Close window |
 
 ### Zoom
@@ -75,7 +75,7 @@ The preload script exposes these methods to the renderer process:
 | `watch-file` | send | renderer -> main | Start watching file |
 | `unwatch-file` | send | renderer -> main | Stop watching file |
 | `toggle-pin` | send | renderer -> main | Toggle always-on-top |
-| `minimize-window` | send | renderer -> main | Minimize |
+| `minimize-window` | send | renderer -> main | Minimize, or hide if the window manager ignores it |
 | `close-window` | send | renderer -> main | Close |
 | `set-theme` | send | renderer -> main | Save theme config |
 | `get-theme` | invoke | renderer -> main | Get theme config |
