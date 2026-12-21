@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; media-src blob: 'self'">
+  <title>MD Float</title>
+  <link rel="stylesheet" href="../../node_modules/highlight.js/styles/github-dark.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-container">
+
+    <!-- Drag handle (z-index 50, above content) -->
+    <div class="drag-handle"></div>
+
+    <!-- Title Bar — canonical Neo-Noir layout -->
+    <div class="title-bar" id="titlebar">
+      <span class="app-icon-glyph">&#9674;</span>
+      <span class="app-name">MD Float</span>
+      <span class="app-tagline">Floating Markdown Viewer</span>
+      <div class="spacer"></div>
+
+      <!-- File count badge in title bar -->
+      <span id="file-count" class="title-badge">0 files</span>
+
+      <!-- Action icons group: About + Pin (FLAT, no circle) -->
+      <div class="title-bar-actions">
+        <button class="title-bar-action" id="btn-about" title="About MD Float">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        </button>
+        <button class="title-bar-action" id="btn-pin" title="Pin on top">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+        </button>
+        <button class="title-bar-action" id="btn-theme" title="Change theme">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/></svg>
+        </button>
+      </div>
+
+      <!-- Window controls: circular 28px buttons -->
+      <div class="title-bar-window-controls">
+        <button class="window-ctrl-btn" id="btn-minimize" title="Minimize">&#x2500;</button>
+        <button class="window-ctrl-btn" id="btn-maximize" title="Maximize">&#x25A1;</button>
+        <button class="window-ctrl-btn window-close-btn" id="btn-close" title="Close">&#x2715;</button>
+      </div>
+    </div>
+
+    <!-- App body: tabs + toolbar + content stacked vertically -->
+    <div class="app-body" id="container">
+
+      <!-- File tabs -->
+      <div id="tabs-bar">
+        <div id="tabs-scroll"></div>
+      </div>
+
+      <!-- Toolbar -->
+      <div id="toolbar">
+        <div id="file-info">
+          <span id="file-directory" class="badge dir-badge hidden"></span>
+          <span id="file-filename">No files open</span>
+          <span id="file-type" class="badge type-badge"></span>
+          <span id="file-size" class="badge size-badge hidden"></span>
+        </div>
+        <div id="toolbar-actions">
+          <button id="btn-open" class="toolbar-btn accent-btn" title="Open file (Ctrl+O)">Open</button>
+          <button id="btn-tts" class="toolbar-btn tts-btn" title="Read aloud (Ctrl+Shift+P)">&#9654;</button>
+          <button id="btn-copy" class="toolbar-btn" title="Copy to clipboard (Ctrl+C)">Copy</button>
+          <button id="btn-print" class="toolbar-btn" title="Print (Ctrl+P)">Print</button>
+          <button id="btn-raw" class="toolbar-btn" title="Toggle raw/rendered (Ctrl+R)">Raw</button>
+        </div>
+      </div>
+
+      <!-- Content display -->
+      <div id="content">
+        <div id="empty-state">
+          <div class="empty-icon">&#9674;</div>
+          <div class="empty-title">MD Float</div>
+          <div class="empty-subtitle">Drop files here or click Open to view</div>
+          <div class="empty-actions">
+            <button id="btn-open-empty" class="empty-open-btn">Open File</button>
+          </div>
+          <div id="recent-files" class="recent-files hidden">
+            <div class="recent-title">Recent Files</div>
+            <div id="recent-list"></div>
+          </div>
+          <div class="empty-hint">
+            <code>Ctrl+O</code> open &nbsp; <code>Ctrl+R</code> raw &nbsp; <code>Ctrl+P</code> print &nbsp; <code>Ctrl+Shift+P</code> read aloud &nbsp; <code>Ctrl+W</code> close tab
+          </div>
+        </div>
+        <div id="rendered-content" class="hidden"></div>
+        <div id="raw-content" class="hidden"></div>
+      </div>
+    </div>
+
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <div class="status-left">
+        <div class="status-indicator" id="statusBarIndicator"></div>
+        <span id="status-text">Ready</span>
+        <span class="status-pipe">|</span>
+        <span id="statusBarItems">0 files</span>
+      </div>
+      <div class="status-right">
+        <span class="app-version">v1.4.2</span>
+      </div>
+    </div>
+
+  </div><!-- /.app-container -->
+
+  <!-- Drop overlay -->
+  <div id="drop-overlay" class="hidden">
+    <div class="drop-message">
+      <div class="drop-icon">&#9674;</div>
+      <div class="drop-text">Drop to open</div>
+    </div>
+  </div>
+
+  <!-- About Modal -->
+  <div class="about-overlay" id="aboutOverlay">
+    <div class="about-modal">
+      <button class="about-close-btn" id="aboutCloseBtn">&#x2715;</button>
+      <div class="about-icon-glyph">&#9674;</div>
+      <h2 class="about-app-name">MD Float</h2>
+      <div class="about-version">v1.4.2</div>
+      <div class="about-desc">Floating markdown &amp; text file viewer. Read-only, tabbed, theme-aware with Kokoro TTS.</div>
+      <div class="about-license">MIT License | Jason Paul Michaels</div>
+      <a class="about-github-badge" href="#" id="aboutGithubLink">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <div class="about-email">software@jasonpaulmichaels.co</div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
